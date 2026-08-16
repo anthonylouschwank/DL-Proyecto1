@@ -1,0 +1,8 @@
+iteracion,descripcion,hidden_layers,activation,dropout,batchnorm,weight_decay,lr,batch_size,epochs_corridas,best_epoch,train_rmse_dollars,val_rmse_dollars,overfit_gap_dollars
+iter01_baseline,"Baseline: MLP pequeño (64,32), sin regularización","(64, 32)",relu,0.0,False,0.0,0.001,32,45,14,30528.49,148056.16,117527.66
+iter02_mas_capacidad,"Más capacidad: (128,64,32), sin regularización","(128, 64, 32)",relu,0.0,False,0.0,0.001,32,80,49,13283.0,267732.06,254449.06
+iter03_dropout_wd,Misma arquitectura que iter02 + dropout 0.2 + weight_decay 1e-4 (combatir overfitting),"(128, 64, 32)",relu,0.2,False,0.0001,0.001,32,131,100,60887.11,54892.06,-5995.05
+iter04_batchnorm,iter03 + BatchNorm (estabilizar entrenamiento),"(128, 64, 32)",relu,0.2,True,0.0001,0.001,32,102,71,70087.14,69850.41,-236.73
+iter05_mas_ancho,"Red más ancha (256,128,64) + dropout 0.3 + batchnorm + weight_decay","(256, 128, 64)",relu,0.3,True,0.0001,0.001,32,139,108,52072.8,65200.54,13127.74
+iter06_lr_mas_bajo,Igual a iter05 pero lr=5e-4 y batch_size=64 (entrenamiento mas estable),"(256, 128, 64)",relu,0.3,True,0.0001,0.0005,64,200,169,58409.78,65576.05,7166.27
+iter07_gelu,Igual a iter06 pero activación GELU en vez de ReLU,"(256, 128, 64)",gelu,0.3,True,0.0001,0.0005,64,152,121,66580.43,72800.95,6220.52
