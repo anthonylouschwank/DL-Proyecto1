@@ -6,3 +6,6 @@ iter04_batchnorm,iter03 + BatchNorm (estabilizar entrenamiento),"(128, 64, 32)",
 iter05_mas_ancho,"Red más ancha (256,128,64) + dropout 0.3 + batchnorm + weight_decay","(256, 128, 64)",relu,0.3,True,0.0001,0.001,32,139,108,52072.8,65200.54,13127.74
 iter06_lr_mas_bajo,Igual a iter05 pero lr=5e-4 y batch_size=64 (entrenamiento mas estable),"(256, 128, 64)",relu,0.3,True,0.0001,0.0005,64,200,169,58409.78,65576.05,7166.27
 iter07_gelu,Igual a iter06 pero activación GELU en vez de ReLU,"(256, 128, 64)",gelu,0.3,True,0.0001,0.0005,64,152,121,66580.43,72800.95,6220.52
+iter08_red_chica,"Red más chica (64,32) con misma regularización que iter03 (dropout 0.2, wd 1e-4) — probar si menos capacidad basta para este dataset chico","(64, 32)",relu,0.2,False,0.0001,0.001,32,58,27,54664.97,64762.32,10097.35
+iter09_dropout_bajo,"Misma arquitectura que iter03 (128,64,32) pero dropout 0.1 en vez de 0.2 — menos regularización dado que iter03 ya generalizaba bien (gap negativo)","(128, 64, 32)",relu,0.1,False,0.0001,0.001,32,131,100,64166.5,53108.29,-11058.21
+iter10_wd_mas_alto,Misma arquitectura que iter03 pero weight_decay 3e-4 (mas regularizacion L2) para ver si reduce mas el val RMSE,"(128, 64, 32)",relu,0.2,False,0.0003,0.001,32,80,49,58286.3,95910.07,37623.77
