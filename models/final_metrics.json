@@ -1,0 +1,9 @@
+{
+  "best_epoch_early_stopping": 28,
+  "fit_rmse_dollars": 53864.41796875,
+  "internal_stop_rmse_dollars": 51107.3203125,
+  "held_out_test_rmse_dollars": 57867.8828125,
+  "n_train_fit": 891,
+  "n_internal_stop": 100,
+  "n_held_out_test": 175
+}
