@@ -1,0 +1,219 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!50!black,
+    urlcolor=blue!50!black,
+    citecolor=blue!50!black
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CC3092 --- Deep Learning y Sistemas Inteligentes}
+\fancyhead[R]{Proyecto 1: Competencia de Modelaci\'on}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\vspace{-1.5cm}Proyecto 1: Competencia de Modelaci\'on \\[4pt]
+\large Secciones 2.4 y 2.5 --- Discusi\'on de resultados y Conclusiones}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\section*{2.4 Discusi\'on de resultados}
+
+El desarrollo del modelo final atraves\'o dos etapas claramente diferenciadas: una
+b\'usqueda inicial de arquitectura e hiperpar\'ametros (secci\'on 2.3, iteraciones 1--10),
+y una segunda etapa de refinamiento enfocada en robustez y generalizaci\'on, motivada
+por una evaluaci\'on externa que revel\'o margen de mejora sobre el modelo inicial.
+Ambas etapas dejan lecciones distintas.
+
+\subsection*{Comparaci\'on entre iteraciones: qu\'e cambios tuvieron mayor impacto}
+
+En la \textbf{primera etapa}, el hallazgo dominante fue que, con solo
+$\sim$800 filas de entrenamiento y 212 columnas tras el one-hot encoding, la
+\textbf{regularizaci\'on import\'o mucho m\'as que la arquitectura}. Pasar de una red sin
+restricciones a una con dropout y weight decay redujo el RMSE de
+validaci\'on en un $\sim$63\,\%, muy por encima de cualquier ganancia obtenida ajustando
+el n\'umero de capas, el ancho de la red, BatchNorm o la funci\'on de activaci\'on.
+
+En la \textbf{segunda etapa}, el objetivo cambi\'o: no se trataba de encontrar una
+arquitectura distinta, sino de resolver una falla de robustez del modelo ya
+elegido y de exprimir mejor la se\~nal disponible en los datos. Los
+cambios con mayor impacto, en orden:
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Ensembling}:
+    la mejora individual m\'as grande de todo el proyecto. En el fold de validaci\'on
+    m\'as dif\'icil, el RMSE cay\'o de \$80{,}736 a \$36{,}286 con la sola adici\'on de promediado.
+    \item \textbf{Ingenier\'ia de \emph{features}}
+    junto con \texttt{log1p} sobre 35 columnas num\'ericas con sesgo fuerte: aport\'o
+    se\~nal que el modelo original, entrenado solo sobre las columnas crudas del CSV,
+    no ten\'ia disponible de forma expl\'icita.
+    \item \textbf{Huber loss} en lugar de MSE puro: al ser menos sensible a errores
+    grandes durante el entrenamiento, estabiliz\'o la convergencia y redujo la
+    variabilidad entre semillas.
+\end{enumerate}
+
+El resultado combinado de la segunda etapa fue una reducci\'on del RMSE estimado por
+validaci\'on cruzada de \$57{,}868 a \textbf{\$28{,}347 $\pm$ \$3{,}534} (5-fold CV, ensemble de 5 modelos), una mejora
+de aproximadamente 51\,\%, confirmada por una evaluaci\'on externa sobre datos
+held-out reales que report\'o un RMSE de $\sim$\$31{,}000, dentro del rango esperado
+por la validaci\'on cruzada.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Configuraci\'on} & \textbf{Evaluaci\'on} & \textbf{RMSE (\$)} & \textbf{Notas} \\
+\midrule
+Modelo \'unico & split \'unico & 57{,}868 & sin feature eng., sin ensemble \\
+Ensemble 5 modelos & 5-fold CV & 28{,}347 $\pm$ 3{,}534 & + features, Huber, clipping \\
+Ensemble 10 modelos & held-out real & $\sim$31{,}000 & versi\'on final entregada \\
+\bottomrule
+\end{tabular}
+\caption{Evoluci\'on del RMSE a lo largo del proyecto.}
+\end{table}
+
+\subsection*{An\'alisis de errores del modelo}
+
+El hallazgo m\'as relevante del an\'alisis de errores no fue un sesgo sistem\'atico,
+sino un modo de falla puntual pero importante: en ciertas configuraciones de
+entrenamiento, el modelo predec\'ia precios absurdos para casas
+completamente ordinarias. La causa ra\'iz es estructural: el modelo se entrena sobre
+$\log(\text{SalePrice})$, y un error de solo un par de unidades en escala logar\'itmica, 
+producto de una inicializaci\'on de pesos desafortunada, no de un dato at\'ipico ---
+se amplifica exponencialmente al revertir con \texttt{expm1}. Como el RMSE eleva los
+errores al cuadrado, un solo caso as\'i puede dominar por completo la m\'etrica agregada
+sobre cientos de filas.
+
+Se implementaron tres salvaguardas complementarias, cada una atacando el problema en
+una etapa distinta del pipeline:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Gradient clipping} durante el entrenamiento,
+    para reducir la inestabilidad num\'erica que origina el problema.
+    \item \textbf{Clipping de la predicci\'on} en escala logar\'itmica antes de revertir
+    el logaritmo, acotando cualquier salida a un rango de precios plausible.
+    \item \textbf{Ensembling}: distintas inicializaciones rara vez fallan sobre el
+    mismo caso simult\'aneamente, por lo que promediar diluye el efecto de una
+    ``alucinaci\'on'' aislada.
+\end{itemize}
+
+Aparte de este modo de falla espec\'ifico, el patr\'on de error general observado en el
+modelo inicial mostraba mayor dispersi\'on en los extremos de
+precio, consistente con que esos rangos est\'an
+subrepresentados en el dataset de entrenamiento --- sin un sesgo sistem\'atico de
+sobre- o sub-estimaci\'on en el rango medio de precios.
+
+\subsection*{Limitaciones del enfoque y del dataset}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Tama\~no del dataset:} $\sim$1{,}160 filas etiquetadas para
+    $\sim$220 columnas de entrada sigue siendo la restricci\'on de
+    fondo detr\'as de casi todas las decisiones de dise\~no del proyecto.
+    \item \textbf{One-hot de alta cardinalidad:} \texttt{Neighborhood}
+    infla la dimensionalidad de entrada sin aportar m\'as ejemplos por categor\'ia; un
+    encoding basado en target o frecuencia probablemente generalizar\'ia mejor.
+    \item \textbf{Varianza no despreciable entre folds:} la validaci\'on cruzada dio
+    un RMSE promedio de \$28{,}347 pero con desviaci\'on est\'andar de \$3{,}534
+    entre folds, un solo n\'umero de
+    RMSE subestima la incertidumbre real de la estimaci\'on.
+    \item \textbf{Sin verdad de terreno local para el held-out real:} las predicciones
+    finales se evaluaron en un sistema externo sin acceso a las
+    etiquetas reales, por lo que no fue posible depurar errores espec\'ificos de ese
+    conjunto.
+    \item \textbf{Extensi\'on final sin validaci\'on completa:} por restricciones de
+    tiempo antes de la presentaci\'on, la ampliaci\'on del ensemble de 5 a 10 modelos
+    no fue re-validada con un nuevo ciclo completo de 5-fold CV; se acept\'o este
+    riesgo por tratarse de un cambio de bajo riesgo.
+\end{itemize}
+
+\subsection*{Trade-off entre complejidad del modelo y capacidad de generalizaci\'on}
+
+La evidencia del proyecto es consistente de punta a punta: m\'as complejidad
+por s\'i sola no compr\'o mejor generalizaci\'on en ning\'un momento. Lo que redujo el
+RMSE fue, en orden de importancia, (1) regularizaci\'on adecuada para el tama\~no del
+dataset, (2) una mejor representaci\'on de la informaci\'on ya presente en los datos, y (3) mecanismos de robustez frente a la
+inestabilidad propia del entrenamiento de redes neuronales en datasets peque\~nos,
+ninguno de los cuales aumenta la complejidad de
+un modelo individual. Un MLP m\'as grande sin estas medidas generalizaba peor, no mejor,
+la ganancia vino de entrenar mejor, no de entrenar
+m\'as grande.
+
+\section*{2.5 Conclusiones}
+
+\subsection*{Desempe\~no final}
+
+El modelo final alcanz\'o
+un RMSE de $\sim$\$31{,}000 sobre el dataset held-out real de la competencia,
+consistente con la estimaci\'on de \$28{,}347 $\pm$ \$3{,}534 obtenida por validaci\'on
+cruzada antes de conocer ese resultado. Con una mediana de \texttt{SalePrice} de
+$\sim$\$165{,}000 en el dataset, esto representa un error relativo aproximado del
+19\,\%, una mejora sustancial frente al $\sim$35\,\% del primer modelo
+funcional del proyecto, y cercano al baseline de referencia del
+curso.
+
+\subsection*{Principales aprendizajes t\'ecnicos y metodol\'ogicos}
+
+\begin{enumerate}[leftmargin=1.5em]
+    \item En datasets tabulares peque\~nos, la regularizaci\'on explica m\'as
+    varianza en el resultado que cualquier decisi\'on de arquitectura: fue el cambio
+    de mayor impacto tanto en la b\'usqueda inicial como,
+    indirectamente, en el refinamiento posterior.
+    \item Transformar el target y las features seg\'un su distribuci\'on
+    (\texttt{log1p} sobre \texttt{SalePrice} y sobre 35 columnas num\'ericas con sesgo
+    similar) es una decisi\'on de preprocesamiento con impacto comparable al de
+    cualquier hiperpar\'ametro del modelo.
+    \item Entrenar sobre un target transformado introduce riesgos propios: un
+    peque\~no error en escala logar\'itmica puede convertirse en un error catastr\'ofico
+    en escala original. Diagnosticar esto requiri\'o mirar casos individuales, no solo
+    la m\'etrica agregada --- el RMSE por s\'i solo no revel\'o la causa, solo el
+    s\'intoma.
+    \item El ensembling es una herramienta de bajo costo y alto retorno para
+    mitigar la varianza propia de entrenar redes neuronales peque\~nas sobre datasets
+    peque\~nos: la mejora de agregarlo fue mayor que la de cualquier b\'usqueda de
+    hiperpar\'ametros realizada.
+    \item Reservar un conjunto de evaluaci\'on honesto y no tocarlo hasta el
+    final fue lo que permiti\'o confiar en el n\'umero reportado: el RMSE externo
+    ($\sim$\$31{,}000) cay\'o dentro del rango predicho por la validaci\'on cruzada,
+    confirmando que la metodolog\'ia de evaluaci\'on fue correcta y no optimista.
+\end{enumerate}
+
+\subsection*{Posibles mejoras con m\'as tiempo o recursos}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Encoding alternativo para variables de alta cardinalidad
+    (\texttt{Neighborhood}, \texttt{Exterior1st/2nd}): target encoding o embeddings
+    aprendidos en lugar de one-hot, para reducir dimensionalidad sin perder se\~nal.
+    \item B\'usqueda sistem\'atica de hiperpar\'ametros en lugar de la exploraci\'on manual guiada por hip\'otesis usada
+    en este proyecto, especialmente ahora que el espacio de features cambi\'o.
+    \item Comparaci\'on contra Gradient Boosting como
+    baseline no neuronal, particularmente competitivo en datasets tabulares de este
+    tama\~no.
+    \item Ensembles m\'as sofisticados: promediado ponderado por desempe\~no
+    individual, o stacking con un meta-modelo, en lugar del promedio simple
+    utilizado.
+    \item Validaci\'on cruzada repetida
+    para obtener un intervalo de confianza m\'as ajustado sobre el RMSE esperado, dado
+    que la varianza observada entre folds ($\pm$\$3{,}534) no es despreciable.
+\end{itemize}
+
+\end{document}

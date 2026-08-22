@@ -35,9 +35,16 @@ def train_model(X_train, y_train, X_val, y_val, config: dict, verbose: bool = Fa
         lr=config.get("lr", 1e-3),
         weight_decay=config.get("weight_decay", 0.0),
     )
-    loss_fn = torch.nn.MSELoss()
+    # loss_fn: la que se usa para el backward (puede ser mas robusta a outliers,
+    # ej. Huber). mse_fn: siempre MSE, se usa para reportar RMSE y decidir el
+    # early stopping, para que las curvas sean comparables entre configs aunque
+    # cambie la loss de entrenamiento.
+    loss_fn = torch.nn.HuberLoss(delta=1.0) if config.get("loss_type") == "huber" else torch.nn.MSELoss()
+    mse_fn = torch.nn.MSELoss()
 
     train_loader = _to_loader(X_train, y_train, config.get("batch_size", 32), shuffle=True)
+    X_train_t = torch.from_numpy(X_train)
+    y_train_t = torch.from_numpy(y_train)
     X_val_t = torch.from_numpy(X_val)
     y_val_t = torch.from_numpy(y_val)
 
@@ -52,20 +59,21 @@ def train_model(X_train, y_train, X_val, y_val, config: dict, verbose: bool = Fa
 
     for epoch in range(max_epochs):
         model.train()
-        train_losses = []
         for xb, yb in train_loader:
             optimizer.zero_grad()
             pred = model(xb)
             loss = loss_fn(pred, yb)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
-            train_losses.append(loss.item())
-        train_rmse = float(np.sqrt(np.mean(train_losses)))
 
         model.eval()
         with torch.no_grad():
+            train_pred_epoch = model(X_train_t)
+            train_rmse = float(np.sqrt(mse_fn(train_pred_epoch, y_train_t).item()))
+
             val_pred = model(X_val_t)
-            val_loss = loss_fn(val_pred, y_val_t).item()
+            val_loss = mse_fn(val_pred, y_val_t).item()
             val_rmse = float(np.sqrt(val_loss))
             val_rmse_dollars = rmse_dollars(y_val, val_pred.numpy())
 

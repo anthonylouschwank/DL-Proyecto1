@@ -1,9 +1,14 @@
 {
-  "best_epoch_early_stopping": 28,
-  "fit_rmse_dollars": 53864.41796875,
-  "internal_stop_rmse_dollars": 51107.3203125,
-  "held_out_test_rmse_dollars": 57867.8828125,
-  "n_train_fit": 891,
-  "n_internal_stop": 100,
-  "n_held_out_test": 175
+  "approach": "ensemble de 5 MLPs (seeds 1-5), arquitectura (128,64,32), dropout 0.1, weight_decay 1e-4, Huber loss, con feature engineering (TotalSF, HouseAge, RemodAge, TotalBath, TotalPorchSF, QualityArea) + log1p en features numericas sesgadas + gradient clipping + clipping de seguridad en prediccion",
+  "evaluation_method": "5-fold cross-validation sobre todo train.csv (sin los 2 outliers documentados)",
+  "cv_fold_rmse_dollars": [
+    30190,
+    34150,
+    23962,
+    27363,
+    26073
+  ],
+  "cv_rmse_mean_dollars": 28347,
+  "cv_rmse_std_dollars": 3534,
+  "final_model_trained_on": "todos los datos etiquetados disponibles (train.csv sin outliers), con 10% interno solo para early stopping de cada modelo del ensemble"
 }

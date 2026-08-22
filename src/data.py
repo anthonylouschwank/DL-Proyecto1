@@ -64,9 +64,12 @@ class HousingPreprocessor(BaseEstimator, TransformerMixin):
     a fit (nunca sobre val/test/held-out).
     """
 
+    SKEW_THRESHOLD = 0.75
+
     def __init__(self):
         self.nominal_cols_ = None
         self.numeric_like_cols_ = None
+        self.skewed_cols_ = []
 
     def _clean(self, X: pd.DataFrame) -> pd.DataFrame:
         X = X.drop(columns=[c for c in DROP_COLS if c in X.columns], errors="ignore").copy()
@@ -85,6 +88,23 @@ class HousingPreprocessor(BaseEstimator, TransformerMixin):
         for col, mapping in ORDINAL_MAPS.items():
             X[col] = X[col].map(mapping)
 
+        # features derivadas (conocidas por aportar señal fuerte en este dataset)
+        X["TotalSF"] = X["TotalBsmtSF"] + X["1stFlrSF"] + X["2ndFlrSF"]
+        X["HouseAge"] = X["YrSold"] - X["YearBuilt"]
+        X["RemodAge"] = X["YrSold"] - X["YearRemodAdd"]
+        X["TotalBath"] = X["FullBath"] + 0.5 * X["HalfBath"] + X["BsmtFullBath"] + 0.5 * X["BsmtHalfBath"]
+        X["TotalPorchSF"] = (
+            X["OpenPorchSF"] + X["EnclosedPorch"] + X["3SsnPorch"] + X["ScreenPorch"] + X["WoodDeckSF"]
+        )
+        X["QualityArea"] = X["OverallQual"] * X["GrLivArea"]
+
+        # log1p en columnas numéricas con sesgo fuerte (mismo criterio que se usó
+        # para SalePrice en el EDA) — aprendido en fit sobre los nombres de columna,
+        # no sobre estadísticos de esta llamada, así que es seguro aplicarlo también
+        # en transform() sobre datos nuevos.
+        if self.skewed_cols_:
+            X[self.skewed_cols_] = np.log1p(X[self.skewed_cols_].clip(lower=0))
+
         return X
 
     def fit(self, X: pd.DataFrame, y=None):
@@ -96,12 +116,17 @@ class HousingPreprocessor(BaseEstimator, TransformerMixin):
         self.lotfrontage_global_median_ = X["LotFrontage"].median()
         self.electrical_mode_ = X["Electrical"].mode(dropna=True).iloc[0]
 
+        self.skewed_cols_ = []  # aún no decidido: _clean() no debe log-transformar todavía
         X_clean = self._clean(X)
 
         self.nominal_cols_ = [
             c for c in X_clean.select_dtypes(include="object").columns
         ]
         self.numeric_like_cols_ = [c for c in X_clean.columns if c not in self.nominal_cols_]
+
+        skews = X_clean[self.numeric_like_cols_].skew()
+        self.skewed_cols_ = skews[skews.abs() > self.SKEW_THRESHOLD].index.tolist()
+        X_clean[self.skewed_cols_] = np.log1p(X_clean[self.skewed_cols_].clip(lower=0))
 
         self.column_transformer_ = ColumnTransformer([
             ("numeric", Pipeline([
